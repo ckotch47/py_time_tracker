@@ -5,9 +5,11 @@
 """
 
 import datetime
+import logging
 import re
 import threading
 import time
+import tkinter
 from tkinter import StringVar, messagebox
 
 import isodate
@@ -19,6 +21,8 @@ from ..yandex.service import login
 KEY_PATTERN = re.compile(r'\b([A-Z][A-Z0-9]{1,9}-\d{1,7})\b')
 
 TICK = 0.5
+
+log = logging.getLogger(__name__)
 
 
 def parse_issue_key(link):
@@ -96,10 +100,7 @@ class Timer:
     def _send(self, key, seconds, name, link, started):
         """Отправка в фоне: UI не ждёт сеть."""
         try:
-            response = login.write_worklog(key, started, str(seconds), name)
-            if response.status_code != 201:
-                raise RuntimeError(response.text[:300])
-            data = response.json()
+            data = login.write_worklog(key, started, str(seconds), name)
             hours = isodate.parse_duration(data['duration']).total_seconds()
             self._in_ui(self.history.save, hours, data.get('comment', ''),
                         data['createdAt'], data['issue']['key'], data['issue']['display'])
@@ -108,10 +109,16 @@ class Timer:
 
     def _in_ui(self, func, *args):
         try:
+            if not self.root_frame.winfo_exists():
+                log.debug('Окно закрыто, отложенное действие пропущено')
+                return
             self.root_frame.after(0, lambda: func(*args))
         except Exception:  # noqa: BLE001 - окно могли закрыть
-            pass
+            log.debug('Не удалось выполнить действие в UI', exc_info=True)
 
     def _save_failed(self, seconds, name, link, error):
         self.history.save(str(seconds), name, datetime.datetime.now().isoformat(), link, '', True)
-        messagebox.showerror('Not sent into tracker', error)
+        try:
+            messagebox.showerror('Not sent into tracker', error)
+        except tkinter.TclError:
+            log.warning('Списание не отправлено, окно уже закрыто: %s', error)

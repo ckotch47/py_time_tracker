@@ -6,9 +6,11 @@ from typing import Any
 import isodate
 from tkcalendar import Calendar
 
-from src.statistic.service import color, color_foreground, color_cal_foreground, color_cal_selectforeground, color_cal_background, \
-    color_cal_headersforeground, color_cal_normalforeground
-from src.yandex.service import login, second_to_human_view
+from src.core.theme import (color_cal_background, color_cal_foreground,
+                             color_cal_headersforeground, color_cal_normalforeground,
+                             color_cal_selectforeground, style_stripes)
+from src.core.timefmt import second_to_human_view
+from src.yandex.service import login
 
 
 class Agenda(Calendar):
@@ -291,7 +293,7 @@ class StatisticV2:
         self.table.heading("title", text="Title", anchor='center')
         self.table.heading("comment", text="Comment", anchor='center')
         self.table.pack(fill="both", expand=True, side='right')
-        self.table.tag_configure('gray', background=color, foreground=color_foreground)
+        style_stripes(self.table)
 
         self.table.bind("<Double-1>", self.link_tree)
         self.root.mainloop()

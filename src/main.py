@@ -36,7 +36,7 @@ class PystrayIcon:
     show = False
     title = "pytimetracker"
     icon = 'time'
-    image = Image.open(f"{path}/{folder}/time.png")
+    image = None
 
     def __init__(self, root_frame, timer):
         try:
@@ -44,6 +44,7 @@ class PystrayIcon:
             self.image = Image.open(f"{path}/{folder}/{self.icon}.png")
         except Exception:  # noqa: BLE001 - иконка не критична, но след в логе нужен
             log.debug('Не удалось прочитать иконку трея', exc_info=True)
+            self.image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
 
         if sys.platform == 'linux':
             return None
@@ -254,6 +255,12 @@ w_main = None
 def run():
     global w_main
     setup_logging()
+
+    # Ресурсы нужны до создания окна, но после настройки логов: при отсутствии
+    # сети приложение всё равно запускается, причина остаётся в app.log.
+    from .file.service import check_and_download_files
+    check_and_download_files()
+
     if w_main is None:
         w_main = WMain()
     w_main.main()

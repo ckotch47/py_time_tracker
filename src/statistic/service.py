@@ -1,27 +1,13 @@
 import calendar
-from tkinter import Toplevel, Label, ttk
-from src.yandex.service import login, second_to_human_view
 import datetime
-import isodate
-import darkdetect
 
-color = '#bfbfbf'
-color_foreground = 'black'
-color_error = '#e57373'
-color_cal_foreground = 'black'
-color_cal_selectforeground = 'red'
-color_cal_background = 'gray'
-color_cal_headersforeground = 'black'
-color_cal_normalforeground = 'black'
-if darkdetect.isDark():
-    color = '#353535'
-    color_foreground = 'white'
-    color_error = '#e53935'
-    color_cal_foreground = 'white'
-    color_cal_selectforeground = 'red'
-    color_cal_background = 'gray'
-    color_cal_headersforeground = 'white'
-    color_cal_normalforeground = 'white'
+from tkinter import Toplevel, Label, ttk
+
+import isodate
+
+from src.core.theme import style_stripes
+from src.core.timefmt import second_to_human_view
+from src.yandex.service import login
 
 
 class Statistic:
@@ -90,7 +76,7 @@ class Statistic:
             j += 1
         j = 0
 
-        table.tag_configure('gray', background=color, foreground=color_foreground)
+        style_stripes(table)
         Label(w_statistic, text=f'Month: {second_to_human_view(all_month, 24)}').pack()
         table.pack(fill='both', expand=True)
         table.bind("<Double-1>", self.link_tree)

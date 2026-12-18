@@ -4,7 +4,7 @@ import tkinter
 from tkinter import *
 from tkinter import ttk
 
-from src.statistic.service import color, color_foreground
+from src.core.theme import style_stripes
 from src.yandex.service import login
 
 
@@ -77,7 +77,7 @@ class IssueGui:
 
         table.bind("<Double-1>", self.link_tree)
 
-        table.tag_configure('gray', background=color, foreground=color_foreground)
+        style_stripes(table)
 
         table.pack(fill='both', expand=True)
         self.table = table
@@ -93,16 +93,18 @@ class IssueGui:
             return
 
     def find_issue(self):
-        tmp = login.get_issue_by_query(query=str(self.string_query.get()), page=self.page)
-        print(tmp.headers)
-        if self.total_page == 0:
-            self.total_page = int(tmp.headers['X-Total-Pages'])
+        issues, headers = login.get_issue_by_query(query=str(self.string_query.get()), page=self.page)
+        if not issues:
+            self.string_total.set(f'Nothing found     {self.page} page')
+            self.refresh_table([])
+            return
         if not self.string_query.get() == self.base_query:
             sqlite.query_save(self.string_query.get())
             self.base_query = self.string_query.get()
-        self.total_page = int(tmp.headers['X-Total-Pages'])
-        self.string_total.set(f"Total count: {tmp.headers['X-Total-Count']}     {self.page}/{self.total_page} page")
-        self.refresh_table(tmp.json())
+        self.total_page = int(headers.get('X-Total-Pages', 0))
+        self.string_total.set(f"Total count: {headers.get('X-Total-Count', 0)}"
+                              f"     {self.page}/{self.total_page} page")
+        self.refresh_table(issues)
 
     def next_issue(self):
         if self.page < self.total_page:

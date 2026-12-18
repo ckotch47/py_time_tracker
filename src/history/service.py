@@ -7,9 +7,9 @@ from tkinter import ttk, BROWSE
 
 import isodate
 
-from ..statistic.service import second_to_human_view
+from ..core.theme import style_stripes
+from ..core.timefmt import second_to_human_view
 from ..yandex.service import login
-from ..statistic.service import color, color_error, color_foreground
 
 log = logging.getLogger(__name__)
 
@@ -175,13 +175,11 @@ class History:
     def show(self):
         date = get_date()
         user = login.isLogin()
-        temp = login.get_statistic_fro_month(user['login'], str(f"{get_date()['yesterday']}T00:00:00"),
-                                             str(f"{get_date()['today']}T23:59:59"))  # sqlite.get(all=False)
-        if temp.status_code != 200:
-            return
-        temp = temp.json()
+        entries = login.get_statistic_fro_month(
+            user['login'], f"{get_date()['yesterday']}T00:00:00",
+            f"{get_date()['today']}T23:59:59")
 
-        if len(temp) == 0:
+        if not entries:
             return
 
         day = 0
@@ -189,11 +187,8 @@ class History:
         month = 0
         history_arr = []
 
-        for i in temp:
-            try:
-                comment = i['comment']
-            except KeyError:
-                comment = ''
+        for i in entries:
+            comment = i.get('comment', '')
 
             month += int(isodate.parse_duration(i['duration']).total_seconds())
             temp_createdAt = datetime.datetime.fromisoformat(i['createdAt'].split('T')[0]).date()
@@ -229,8 +224,7 @@ class History:
                                     ),
                                     tag=f"{'gray' if j%2==0 else 'white'}")
                 j += 1
-        self.history.tag_configure('error', background=color_error, foreground='black')
-        self.history.tag_configure('gray', background=color, foreground=color_foreground)
+        style_stripes(self.history)
         self.history.bind("<Double-1>", self.link_tree)
 
     def link_tree(self, event):

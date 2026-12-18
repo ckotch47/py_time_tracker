@@ -1,9 +1,5 @@
-from src.file.service import check_and_download_files
-
-check_and_download_files()
+from src.main import run
 
 #  pyinstaller --onefile --noconsole --noconfirm -n pytimetracker -w main.py
 # add tag
-from src.main import run
-
 run()
