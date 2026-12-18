@@ -5,14 +5,18 @@ import datetime
 import calendar
 from tkinter import messagebox
 
+import logging
+
 import isodate
-import requests
 from PIL import Image, ImageTk
 import qrcode
+from src import network
 from src.yandex.yandex import yandex
 from src.sqlite.service import sqlite, get_path
 
 BASE_URL = 'https://api.tracker.yandex.net/v2'
+
+log = logging.getLogger(__name__)
 
 def timedelta_to_hms(duration, format=24):
     days, seconds = duration.days, duration.seconds
@@ -66,7 +70,8 @@ class Login:
         try:
             if not self.settings[0][1] and not self.settings[0][2]:
                 return self.GUI()
-        except:
+        except Exception:  # noqa: BLE001 - базы/настроек может не быть
+            log.debug('Не удалось прочитать настройки', exc_info=True)
             if not self.settings[0][1] and not self.settings[0][2]:
                 return self.GUI()
 
@@ -74,8 +79,9 @@ class Login:
         self.jwt = self.settings[0][2]
         self.org_id = self.settings[0][4]
 
-        res = requests.get(url=f'{BASE_URL}/myself',
-                           headers={"Authorization": "OAuth " + self.access_token, "X-Cloud-Org-ID": self.org_id})
+        res = network.get(url=f'{BASE_URL}/myself',
+                          headers={"Authorization": "OAuth " + self.access_token,
+                                   "X-Cloud-Org-ID": self.org_id or ''})
 
         if res.status_code == 401:
             return self.refreshJWT()
@@ -85,17 +91,41 @@ class Login:
             return False
 
     def refreshJWT(self):
-        res = requests.post(url='https://oauth.yandex.ru/token', data={
-            'grant_type': 'refresh_token',
-            'refresh_token': self.jwt,
-            'client_id': yandex.app_id,
-            'client_secret': yandex.app_password
-        })
+        """Обновляет access token и сохраняет его в настройках.
 
-        if res.status_code == 401 or res.status_code == 400:
+        Раньше новый токен терялся, и приложение считало пользователя
+        неавторизованным до ручного повторного входа.
+        """
+        if getattr(self, '_refresh_tried', False):
             self.GUI()
-        else:
-            res = res.json()
+            return None
+        self._refresh_tried = True
+        try:
+            res = network.post(url='https://oauth.yandex.ru/token', data={
+                'grant_type': 'refresh_token',
+                'refresh_token': self.jwt,
+                'client_id': yandex.app_id,
+                'client_secret': yandex.app_password
+            })
+        except Exception as error:  # noqa: BLE001 - нет сети, покажем вход
+            messagebox.showerror('Yandex auth', f'Не удалось обновить токен:\n{error}')
+            return None
+
+        if res.status_code in (400, 401):
+            self.GUI()
+            return None
+
+        data = res.json()
+        token = data.get('access_token')
+        if not token:
+            self.GUI()
+            return None
+
+        self.access_token = token
+        self.jwt = data.get('refresh_token') or self.jwt
+        self.sqlite.update_settings(token=self.access_token, jwt=self.jwt)
+        self._refresh_tried = False
+        return self.isLogin()
 
     @staticmethod
     def generateQR():
@@ -144,7 +174,7 @@ class Login:
 
     def sendCode(self):
         try:
-            temp = requests.post(url='https://oauth.yandex.ru/token', data={
+            temp = network.post(url='https://oauth.yandex.ru/token', data={
                 'grant_type': 'authorization_code',
                 'code': self.code.get(),
                 'client_id': yandex.app_id,
@@ -162,19 +192,22 @@ class Login:
         self.org_id = org_id
 
     def write_worklog(self, task_id: str, start: str, duration: str, comment: str):
-        tmp = requests.post(url=f'{BASE_URL}/issues/{task_id}/worklog',
-                            headers={"Authorization": "OAuth " + self.access_token, "X-Cloud-Org-ID": self.org_id},
-                            json={
-                                "start": get_date_utcnow_iso(),
-                                "duration": f"PT{duration}S",
-                                "comment": comment
-                            })
+        """Отправляет списание. `start` — когда запустили таймер, а не момент отправки."""
+        tmp = network.post(url=f'{BASE_URL}/issues/{task_id}/worklog',
+                           headers={"Authorization": "OAuth " + self.access_token,
+                                    "X-Cloud-Org-ID": self.org_id or ''},
+                           json={
+                               "start": start or get_date_utcnow_iso(),
+                               "duration": f"PT{duration}S",
+                               "comment": comment
+                           })
         return tmp
 
     def get_statistic_fro_month(self, user_login: str, from_data: str, to_data: str):
-        tmp = requests.post(url=f'{BASE_URL}/worklog/_search',
+        tmp = network.post(url=f'{BASE_URL}/worklog/_search',
                             # todo setting X-Cloud-Org-ID
-                            headers={"Authorization": "OAuth " + self.access_token, "X-Cloud-Org-ID": self.org_id},
+                            headers={"Authorization": "OAuth " + self.access_token,
+                                     "X-Cloud-Org-ID": self.org_id or ''},
                             json={
                                   "createdBy": user_login,
                                   "createdAt": {
@@ -185,8 +218,9 @@ class Login:
         return tmp
 
     def get_issue_by_query(self, query: str, page: int) -> []:
-        tmp = requests.post(url=f'{BASE_URL}/issues/_search?expand=attachments&perPage=10&page={page}',
-                            headers={"Authorization": "OAuth " + self.access_token, "X-Cloud-Org-ID": self.org_id},
+        tmp = network.post(url=f'{BASE_URL}/issues/_search?expand=attachments&perPage=10&page={page}',
+                            headers={"Authorization": "OAuth " + self.access_token,
+                                     "X-Cloud-Org-ID": self.org_id or ''},
                             json={
                                 "query": f"{query}"
                             })

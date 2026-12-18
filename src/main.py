@@ -1,4 +1,6 @@
+import logging
 import sys
+import threading
 from babel.numbers import *
 from tkinter import *
 from tkinter import messagebox, ttk
@@ -15,6 +17,11 @@ from .statistic.service import Statistic
 from .sqlite.service import get_path
 from .file.service import path, folder
 from .issue.service import IssueGui
+from .report import Report
+from .logs import setup_logging
+from .update.service import latest_version, self_version
+
+log = logging.getLogger(__name__)
 
 # from .history.service import History
 
@@ -35,8 +42,8 @@ class PystrayIcon:
         try:
             self.icon = sqlite.get_icon_black_or_white()[1]
             self.image = Image.open(f"{path}/{folder}/{self.icon}.png")
-        except:
-            pass
+        except Exception:  # noqa: BLE001 - иконка не критична, но след в логе нужен
+            log.debug('Не удалось прочитать иконку трея', exc_info=True)
 
         if sys.platform == 'linux':
             return None
@@ -68,6 +75,7 @@ class WMain:
     settings_gui = Settings()
     statistics_gui = Statistic()
     statistic_v2 = StatisticV2()
+    report_gui = Report()
     title = "Time"
     show = True
 
@@ -88,13 +96,33 @@ class WMain:
 
         self.issue_gui = IssueGui()
 
-        from src.update.service import check_last_releases
-        check_last_releases()
+    def check_updates_async(self):
+        """Проверка обновлений в фоне: сеть не задерживает запуск."""
+
+        def worker():
+            try:
+                latest = latest_version()
+            except Exception:  # noqa: BLE001 - нет сети: просто не проверяем
+                log.debug('Проверка обновлений не удалась', exc_info=True)
+                return
+            if latest and latest != self_version:
+                self.w_main.after(0, lambda: messagebox.showinfo(
+                    message=f'Update to new releases {latest}'))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def on_closing(self):
-        if not self.timer.play:
-            self.w_main.destroy()
-        else:
-            messagebox.showerror('error', 'Please stop timer')
+        if self.timer.play:
+            if not messagebox.askyesno('Exit', 'Таймер запущен. Остановить его и выйти?'):
+                return
+            self.timer.play = False
+        tray = getattr(self.s_tray_icon, 'icon', None)
+        if hasattr(tray, 'stop'):
+            try:
+                tray.stop()
+            except Exception:
+                pass
+        self.w_main.destroy()
 
     def revert_overrideredirect(self) -> bool:
         if self.overrideredirect:
@@ -110,10 +138,12 @@ class WMain:
 
         m.add_command(label='Statistics', command=lambda: [self.statistics_gui.init(self.w_main)])
         m.add_command(label='Statistics V2', command=lambda: [self.statistic_v2.show(self.w_main)])
+        m.add_command(label='Report: dev vs QA', command=lambda: [self.report_gui.init(self.w_main)])
         m.add_command(label='Issue', command=lambda: [self.issue_gui.init(self.w_main)])
         m.add_command(label='Settings', command=lambda: [self.settings_gui.init(self.w_main)])
 
-        # m.add_command(label="Exit", command=lambda: [self.on_closing()])
+        m.add_separator()
+        m.add_command(label='Exit (полный выход)', command=self.on_closing)
 
         def do_popup(event):
             try:
@@ -136,10 +166,11 @@ class WMain:
 
         main_menu_command.add_command(label='Statistics', command=lambda: [self.statistics_gui.init(self.w_main)])
         main_menu_command.add_command(label='Statistics V2', command=lambda: [self.statistic_v2.show(self.w_main)])
+        main_menu_command.add_command(label='Report: dev vs QA', command=lambda: [self.report_gui.init(self.w_main)])
         main_menu_command.add_command(label='Issue', command=lambda: [self.issue_gui.init(self.w_main)])
         main_menu_command.add_command(label='Settings', command=lambda: [self.settings_gui.init(self.w_main)])
 
-        main_menu_command.add_command(label="Exit", command=lambda: [self.on_closing()])
+        main_menu_command.add_command(label="Exit (полный выход)", command=lambda: [self.on_closing()])
 
         main_menu.add_cascade(label="Menu", menu=main_menu_command)
 
@@ -211,7 +242,18 @@ class WMain:
         if user:
             self.timer.history.click()
 
+        self.check_updates_async()
         self.w_main.mainloop()
 
 
-w_main = WMain()
+# Экземпляр создаётся в `run()`, а не при импорте: импорт модуля не должен
+# открывать окно и ходить в сеть.
+w_main = None
+
+
+def run():
+    global w_main
+    setup_logging()
+    if w_main is None:
+        w_main = WMain()
+    w_main.main()

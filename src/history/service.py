@@ -1,5 +1,7 @@
 import calendar
 import datetime
+import itertools
+import logging
 
 from tkinter import ttk, BROWSE
 
@@ -7,10 +9,16 @@ import isodate
 
 from ..statistic.service import second_to_human_view
 from ..yandex.service import login
-from ..statistic.service import color, color_error
+from ..statistic.service import color, color_error, color_foreground
+
+log = logging.getLogger(__name__)
+
+# Уникальный хвост iid: два списания в одну секунду не должны конфликтовать.
+_iid_seq = itertools.count(1)
+
 
 def timestmap_to_date(date) -> str:
-    return datetime.datetime.utcfromtimestamp(date).strftime("%Y-%m-%d %H:%M:%S")
+    return datetime.datetime.fromtimestamp(date, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 
@@ -146,7 +154,8 @@ class History:
                 len_history = len(self.history.get_children())
                 if len_history == 0:
                     len_history = 1
-                self.history.insert(parent='', index='0', iid=f'{int(time_s)}_{date_at}', text=f'',
+                iid = f'{int(time_s)}_{date_at}_{next(_iid_seq)}'
+                self.history.insert(parent='', index='0', iid=iid, text=f'',
                                     values=(
                                         f"{date_at.split('.')[0]}",
                                         link,
@@ -160,9 +169,8 @@ class History:
                     day=int(self.range.day) + int(time_s),
                 )
                 self.range.show()
-            except Exception as e:
-                print(e)
-                pass
+            except Exception:  # noqa: BLE001 - история не должна ронять таймер
+                log.exception('Не удалось добавить запись в историю')
 
     def show(self):
         date = get_date()
@@ -184,7 +192,7 @@ class History:
         for i in temp:
             try:
                 comment = i['comment']
-            except:
+            except KeyError:
                 comment = ''
 
             month += int(isodate.parse_duration(i['duration']).total_seconds())
@@ -221,8 +229,8 @@ class History:
                                     ),
                                     tag=f"{'gray' if j%2==0 else 'white'}")
                 j += 1
-        self.history.tag_configure('error', background=color_error)
-        self.history.tag_configure('gray', background=color)
+        self.history.tag_configure('error', background=color_error, foreground='black')
+        self.history.tag_configure('gray', background=color, foreground=color_foreground)
         self.history.bind("<Double-1>", self.link_tree)
 
     def link_tree(self, event):

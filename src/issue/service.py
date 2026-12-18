@@ -4,7 +4,7 @@ import tkinter
 from tkinter import *
 from tkinter import ttk
 
-from src.statistic.service import color
+from src.statistic.service import color, color_foreground
 from src.yandex.service import login
 
 
@@ -77,7 +77,7 @@ class IssueGui:
 
         table.bind("<Double-1>", self.link_tree)
 
-        table.tag_configure('gray', background=color)
+        table.tag_configure('gray', background=color, foreground=color_foreground)
 
         table.pack(fill='both', expand=True)
         self.table = table

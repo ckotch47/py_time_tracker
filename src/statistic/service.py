@@ -6,6 +6,7 @@ import isodate
 import darkdetect
 
 color = '#bfbfbf'
+color_foreground = 'black'
 color_error = '#e57373'
 color_cal_foreground = 'black'
 color_cal_selectforeground = 'red'
@@ -14,6 +15,7 @@ color_cal_headersforeground = 'black'
 color_cal_normalforeground = 'black'
 if darkdetect.isDark():
     color = '#353535'
+    color_foreground = 'white'
     color_error = '#e53935'
     color_cal_foreground = 'white'
     color_cal_selectforeground = 'red'
@@ -88,7 +90,7 @@ class Statistic:
             j += 1
         j = 0
 
-        table.tag_configure('gray', background=color)
+        table.tag_configure('gray', background=color, foreground=color_foreground)
         Label(w_statistic, text=f'Month: {second_to_human_view(all_month, 24)}').pack()
         table.pack(fill='both', expand=True)
         table.bind("<Double-1>", self.link_tree)

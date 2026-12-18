@@ -1,88 +1,117 @@
+"""Таймер: считает реальное прошедшее время и отправляет worklog.
+
+Время считается по `time.monotonic()` от момента старта, поэтому сон ноутбука
+и подвисания системы не «съедают» часы. Сеть не блокирует интерфейс.
+"""
+
 import datetime
+import re
 import threading
-from time import sleep
+import time
 from tkinter import StringVar, messagebox
 
 import isodate
 
-from ..history.service import History, second_to_human_view
+from ..history.service import History
 from ..yandex.service import login
-import re
+
+# Ключ задачи в свободном тексте или ссылке: OSH-123, BACKLOG-477.
+KEY_PATTERN = re.compile(r'\b([A-Z][A-Z0-9]{1,9}-\d{1,7})\b')
+
+TICK = 0.5
+
+
+def parse_issue_key(link):
+    """`https://tracker.yandex.ru/osh-123` или `OSH-123` → `OSH-123`."""
+    if not link:
+        return None
+    match = KEY_PATTERN.search(link.upper())
+    return match.group(1) if match else None
 
 
 class Timer:
-    thread = None
-
     def __init__(self, root_frame):
         self.name = None
         self.root_frame = root_frame
         self.history = History(root_frame)
-        self._start_time = None
-        self.play = False
+        self._started = None       # time.monotonic() на момент старта
+        self._started_iso = None   # время старта для worklog
 
+        self.play = False
         self.timer_s = 0
         self.time = StringVar()
         self.time.set(str(datetime.timedelta(seconds=0)))
 
+    # ---------------------------------------------------------------- счёт
+
+    def elapsed(self):
+        if self._started is None:
+            return self.timer_s
+        return int(time.monotonic() - self._started)
+
     def start(self):
         while self.play:
-            self.timer_s += 1
+            self.timer_s = self.elapsed()
             self.time.set(str(datetime.timedelta(seconds=self.timer_s)))
-            sleep(1)
-
-    def stop(self, name=None, link=None):
-        if name:
-            self.name = name
-        self.play = False
-        if self.timer_s == 0:
-            return
-
-        ext_link = re.findall(r'[A-Z]*-[0-9]*', link)
-        if len(ext_link) == 0:
-            self.history.save(str(self.timer_s), self.name, datetime.datetime.now().isoformat(), link)
-            self.timer_s = 0
-            self._start_time = 0
-            return
-        ext_link = ext_link[0]
-        try:
-            res = login.write_worklog(ext_link, datetime.datetime.now().isoformat(), str(self.timer_s), self.name)
-            if res.status_code != 201:
-                self.failed_send_save_tmp(link)
-                messagebox.showerror('Not sent into tracker', res.json())
-                return
-            #todo parse and save to history
-            tmp = res.json()
-            try:
-                comment = tmp['comment']
-            except:
-                comment = ''
-            self.history.save(
-                (isodate.parse_duration(tmp['duration']).total_seconds()),
-                comment,
-                tmp['createdAt'],
-                tmp['issue']['key'],
-                tmp['issue']['display']
-            )
-            # self.history.refresh()
-
-        except Exception as e:
-
-            self.failed_send_save_tmp(link)
-            messagebox.showerror('Not sent into tracker', e)
-
-        self.timer_s = 0
-        self._start_time = 0
-
-    def failed_send_save_tmp(self, link):
-        self.history.save(str(self.timer_s), self.name, datetime.datetime.now().isoformat(), link, '', True)
-        self.timer_s = 0
-        self._start_time = 0
+            time.sleep(TICK)
+        self.timer_s = self.elapsed()
 
     def loop(self, name: str = '1'):
         if self.play:
             return
         self.name = name
+        self.timer_s = 0
+        self._started = time.monotonic()
+        self._started_iso = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
         self.play = True
-        self._start_time = datetime.datetime
-        self.thread = threading.Thread(target=self.start)
-        self.thread.start()
+        self.time.set(str(datetime.timedelta(seconds=0)))
+        threading.Thread(target=self.start, daemon=True).start()
+
+    # ---------------------------------------------------------------- стоп
+
+    def stop(self, name=None, link=None):
+        if name:
+            self.name = name
+
+        seconds = self.elapsed() if (self.play or self._started is not None) else self.timer_s
+        started = self._started_iso
+        self.play = False
+        self._started = None
+        self._started_iso = None
+        self.timer_s = 0
+        self.time.set(str(datetime.timedelta(seconds=0)))
+
+        if seconds <= 0:
+            return
+
+        key = parse_issue_key(link)
+        if not key:
+            self.history.save(str(seconds), self.name, datetime.datetime.now().isoformat(), link)
+            return
+
+        started = started or datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+        threading.Thread(target=self._send, args=(key, seconds, self.name, link, started),
+                         daemon=True).start()
+
+    def _send(self, key, seconds, name, link, started):
+        """Отправка в фоне: UI не ждёт сеть."""
+        try:
+            response = login.write_worklog(key, started, str(seconds), name)
+            if response.status_code != 201:
+                raise RuntimeError(response.text[:300])
+            data = response.json()
+            hours = isodate.parse_duration(data['duration']).total_seconds()
+            self._in_ui(self.history.save, hours, data.get('comment', ''),
+                        data['createdAt'], data['issue']['key'], data['issue']['display'])
+        except Exception as error:  # noqa: BLE001 - показываем пользователю
+            self._in_ui(self._save_failed, seconds, name, link, error)
+
+    def _in_ui(self, func, *args):
+        try:
+            self.root_frame.after(0, lambda: func(*args))
+        except Exception:  # noqa: BLE001 - окно могли закрыть
+            pass
+
+    def _save_failed(self, seconds, name, link, error):
+        self.history.save(str(seconds), name, datetime.datetime.now().isoformat(), link, '', True)
+        messagebox.showerror('Not sent into tracker', error)
