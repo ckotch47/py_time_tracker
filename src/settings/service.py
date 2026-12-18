@@ -26,7 +26,7 @@ class Settings:
         self.w_settings.geometry(f"500x150+{int(root_frame.winfo_screenwidth() / 2) - 250}"
                                  f"+{int(root_frame.winfo_screenheight() / 2) - 150}")
 
-        temp = sqlite.get_settings()
+        credentials = login.credentials()
         user = login.isLogin()
         self.org_id = StringVar()
         icon = sqlite.get_icon_black_or_white()[1]
@@ -36,10 +36,7 @@ class Settings:
         else:
             self.enabled.set(1)
 
-        try:
-            self.org_id.set(temp[0][4])
-        except:
-            pass
+        self.org_id.set(credentials.org_id)
         try:
             name = user['login']
         except:
@@ -79,5 +76,4 @@ class Settings:
 
     def save_settings(self):
         login.set_org_id(self.org_id.get())
-        sqlite.update_settings(org_id=self.org_id.get())
         self.w_settings.destroy()

@@ -15,6 +15,9 @@ from src.sqlite.service import get_path, restrict_permissions
 
 DB_PATH = Path(os.environ.get('PYTIMETRACKER_DB') or (Path(get_path()) / 'data.db'))
 
+# Версия схемы отчёта хранится в report_meta; шаги добавляются по мере надобности.
+SCHEMA_VERSION = 1
+
 # Порядок колонок важен: по нему сравниваются старые и новые значения задачи.
 ISSUE_FIELDS = (
     'queue', 'queue_name', 'type', 'summary', 'status',
@@ -71,6 +74,9 @@ def connect():
 
 def ensure(con):
     con.executescript(_SCHEMA)
+    con.execute(
+        "insert into report_meta(k, v) values ('schema_version', ?) "
+        'on conflict(k) do update set v = excluded.v', (str(SCHEMA_VERSION),))
     con.commit()
 
 

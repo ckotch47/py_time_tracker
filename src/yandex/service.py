@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 class Login:
     def __init__(self, store=None, client_factory=None, auth_window_factory=None):
-        self.store = store or sqlite
+        self.store = store or sqlite.store
         self.client_factory = client_factory or TrackerClient
         self.auth_window_factory = auth_window_factory or AuthWindow
         self.org_id = None
@@ -34,13 +34,13 @@ class Login:
 
     # ---------------------------------------------------------------- токены
 
+    def credentials(self):
+        """Токены и org-id в именованном виде."""
+        return self.store.credentials()
+
     def _credentials(self):
-        try:
-            row = self.store.get_settings()[0]
-        except Exception:  # noqa: BLE001 - базы/настроек может не быть
-            log.debug('Не удалось прочитать настройки', exc_info=True)
-            return '', '', ''
-        return (row[1] or ''), (row[2] or ''), (row[4] or '')
+        creds = self.credentials()
+        return creds.token, creds.jwt, creds.org_id
 
     def _client(self):
         return self.client_factory(self.access_token, self.org_id or '')
@@ -48,7 +48,7 @@ class Login:
     def _save_tokens(self, tokens):
         self.access_token = tokens['access_token']
         self.jwt = tokens.get('refresh_token') or self.jwt
-        self.store.update_settings(token=self.access_token, jwt=self.jwt)
+        self.store.save_tokens(self.access_token, self.jwt)
 
     # ---------------------------------------------------------------- вход
 
@@ -91,6 +91,7 @@ class Login:
         return self.auth_window_factory(self.store).run()
 
     def set_org_id(self, org_id: str):
+        self.store.set_org_id(org_id)
         self.org_id = org_id
         self.access_token, self.jwt, _ = self._credentials()
 

@@ -2,6 +2,7 @@
 
 import pytest
 
+from src.storage.settings import Credentials
 from src.tracker import auth, client
 from src.tracker.client import TrackerAuthError, TrackerClient, TrackerError
 from src.yandex.service import Login
@@ -120,17 +121,21 @@ def test_refresh_survives_network_error(monkeypatch):
 
 class FakeStore:
     def __init__(self, token='', jwt='', org=''):
-        self.row = (1, token, jwt, 'bearer', org)
+        self._creds = Credentials(token, jwt, 'bearer', org)
         self.saved = []
 
-    def get_settings(self):
-        return [self.row]
+    def credentials(self):
+        return self._creds
 
-    def update_settings(self, token=None, jwt=None, token_type='bearer', org_id=None):
-        _, _, _, _, org = self.row
-        self.row = (1, token or self.row[1], jwt or self.row[2], token_type, org_id or org)
+    def save_tokens(self, token, jwt=None, token_type=None):
+        self._creds = Credentials(token or '', jwt or self._creds.jwt,
+                                  token_type or self._creds.token_type,
+                                  self._creds.org_id)
         self.saved.append({'token': token, 'jwt': jwt})
-        return [self.row]
+
+    def set_org_id(self, org_id):
+        self._creds = Credentials(self._creds.token, self._creds.jwt,
+                                  self._creds.token_type, org_id or '')
 
 
 class FakeClient:
@@ -169,8 +174,8 @@ def test_login_refreshes_expired_token_and_saves(monkeypatch):
     user = Login(store=store, client_factory=FakeClient).isLogin()
 
     assert user['login'] == 'ivan'
-    assert store.row[1] == 'fresh'
-    assert store.row[2] == 'refresh-2'
+    assert store.credentials().token == 'fresh'
+    assert store.credentials().jwt == 'refresh-2'
     assert store.saved
 
 

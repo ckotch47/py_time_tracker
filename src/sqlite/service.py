@@ -11,6 +11,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from src.storage.migrations import migrate
+from src.storage.settings import SettingsStore
+
 
 def get_path() -> str:
     if sys.platform == 'darwin' or sys.platform == 'win32':
@@ -26,28 +29,6 @@ def restrict_permissions(path: str):
         os.chmod(path, 0o600)
     except OSError:
         pass
-
-
-SCHEMA = {
-    'settings': """
-        create table settings (
-            id integer constraint settings_pk primary key autoincrement,
-            token text,
-            jwt text,
-            token_type text,
-            org_id text
-        )""",
-    'query': """
-        create table query (
-            id integer constraint query_pk primary key autoincrement,
-            query text
-        )""",
-    'icon_path': """
-        create table icon_path (
-            id integer constraint query_pk primary key autoincrement,
-            path text
-        )""",
-}
 
 
 class SQLite:
@@ -75,22 +56,12 @@ class SQLite:
         self._ensure_schema()
 
     def _ensure_schema(self):
-        """Создаёт недостающие таблицы и стартовые строки."""
-        existing = {
-            row[0] for row in self.connection.execute(
-                "select name from sqlite_master where type = 'table'")
-        }
+        migrate(self.connection)
 
-        for name, ddl in SCHEMA.items():
-            if name not in existing:
-                self.connection.execute(ddl)
-
-        if 'settings' not in existing:
-            self.connection.commit()
-            self.set_settings('', '')
-        if 'icon_path' not in existing:
-            self.connection.execute("insert into icon_path(path) values ('time')")
-        self.connection.commit()
+    @property
+    def store(self):
+        """Именованный доступ к настройкам (токены, org-id)."""
+        return SettingsStore(lambda: self._connection())
 
     def close(self):
         if self.connection is not None:

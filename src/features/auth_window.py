@@ -98,10 +98,10 @@ class AuthWindow:
             return
 
         refresh = tokens.get('refresh_token') or ''
-        self.store.update_settings(token=tokens['access_token'], jwt=refresh)
+        self.store.save_tokens(tokens['access_token'], refresh)
 
         try:
-            org_id = self.store.get_settings()[0][4] or ''
+            org_id = self.store.credentials().org_id
             user = TrackerClient(tokens['access_token'], org_id).myself()
         except TrackerError as error:
             messagebox.showerror('Yandex auth', str(error), parent=self.window)
