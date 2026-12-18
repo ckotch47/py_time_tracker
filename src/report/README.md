@@ -9,7 +9,17 @@
 
 ## Запуск
 
-Зависимости уже стоят в проектом окружении `.venv`:
+Установленная версия — один файл без Python:
+
+```bash
+timetracker                       # из терминала
+```
+
+или иконка **Time Tracker** в меню приложений. Такой бинарник собран
+`pyinstaller` и лежит в `~/.local/bin/timetracker`; окружение `.venv` для
+запуска не нужно.
+
+Запуск из исходников (для разработки):
 
 ```bash
 cd py_time_tracker
@@ -17,7 +27,16 @@ cd py_time_tracker
 .venv\Scripts\python main.py        # Windows
 ```
 
-Если окружение пересоздаётся: `python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt`.
+Если окружение пересоздаётся:
+`python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt`.
+
+Пересобрать установленный файл:
+
+```bash
+./.venv/bin/pyinstaller --noconfirm --clean --onefile --noconsole \
+    --name pytimetracker main.py
+install -m 755 dist/pytimetracker ~/.local/bin/timetracker
+```
 
 ## Что показывает
 

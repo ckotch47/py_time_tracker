@@ -17,3 +17,6 @@ typing_extensions==4.8.0
 urllib3==2.1.0
 pystray==0.19.5
 tkcalendar~=1.6.1
+
+# Сборка одного файла: altgraph (зависимость pyinstaller) импортирует pkg_resources
+setuptools<81
