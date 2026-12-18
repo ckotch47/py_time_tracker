@@ -9,7 +9,6 @@ import pystray
 from PIL import Image
 from pystray import MenuItem as item
 
-from .statistic.service_v2 import StatisticV2
 from .timer.service import Timer
 from .settings.service import Settings, sqlite
 from .yandex.service import login
@@ -75,7 +74,6 @@ class WMain:
     overrideredirect = False
     settings_gui = Settings()
     statistics_gui = Statistic()
-    statistic_v2 = StatisticV2()
     report_gui = Report()
     title = "Time"
     show = True
@@ -137,8 +135,7 @@ class WMain:
         m.add_command(label="Overrideredirect",
                       command=lambda: [self.w_main.overrideredirect(self.revert_overrideredirect())])
 
-        m.add_command(label='Statistics', command=lambda: [self.statistics_gui.init(self.w_main)])
-        m.add_command(label='Statistics V2', command=lambda: [self.statistic_v2.show(self.w_main)])
+        m.add_command(label='Statistics', command=lambda: [self.statistics_gui.show(self.w_main)])
         m.add_command(label='Report: dev vs QA', command=lambda: [self.report_gui.init(self.w_main)])
         m.add_command(label='Issue', command=lambda: [self.issue_gui.init(self.w_main)])
         m.add_command(label='Settings', command=lambda: [self.settings_gui.init(self.w_main)])
@@ -165,8 +162,7 @@ class WMain:
         main_menu_command.add_command(label="Overrideredirect",
                       command=lambda: [self.w_main.overrideredirect(self.revert_overrideredirect())])
 
-        main_menu_command.add_command(label='Statistics', command=lambda: [self.statistics_gui.init(self.w_main)])
-        main_menu_command.add_command(label='Statistics V2', command=lambda: [self.statistic_v2.show(self.w_main)])
+        main_menu_command.add_command(label='Statistics', command=lambda: [self.statistics_gui.show(self.w_main)])
         main_menu_command.add_command(label='Report: dev vs QA', command=lambda: [self.report_gui.init(self.w_main)])
         main_menu_command.add_command(label='Issue', command=lambda: [self.issue_gui.init(self.w_main)])
         main_menu_command.add_command(label='Settings', command=lambda: [self.settings_gui.init(self.w_main)])

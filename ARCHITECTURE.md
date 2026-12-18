@@ -8,11 +8,12 @@ src/
   core/        общее без побочных эффектов: форматирование времени, тема
   tracker/     Yandex Tracker: HTTP-клиент и OAuth, без Tkinter и без базы
   features/    окна, у которых нет своего слоя данных (вход в Yandex)
-  sqlite/      настройки приложения в data.db
+  storage/     схема data.db, миграции (schema_version), настройки
+  sqlite/      соединение с data.db и обратная совместимость старых вызовов
   report/      отчёт «разработка vs тестирование» (см. src/report/README.md)
   timer/       таймер и отправка worklog
   history/     история дня
-  statistic/   статистика (две версии окна, исторический код)
+  statistic/   статистика: календарь по дням и месяцам
   issue/       поиск задач
   settings/    окно настроек
   main.py      композиция: главное окно и меню
